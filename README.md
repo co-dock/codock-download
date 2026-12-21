@@ -4,7 +4,7 @@ This repository contains signed installation packages for Codock clients and the
 standalone Codock Server. Source code is maintained separately in the private
 `co-dock/codock` repository.
 
-Download packages from [the latest release](https://github.com/co-dock/codock-download/releases/latest).
+Download packages from [the releases page](https://github.com/co-dock/codock-download/releases).
 Select **Watch → Custom → Releases** on GitHub to receive release notifications.
 
 | Platform | Package |
@@ -17,10 +17,9 @@ Select **Watch → Custom → Releases** on GitHub to receive release notificati
 | Linux x64 server | `codock-VERSION-server-linux-amd64.tar.gz` |
 | Linux ARM64 server | `codock-VERSION-server-linux-arm64.tar.gz` |
 
-The server archives contain `codockd` and a complete `INSTALL.md` with systemd,
-HTTPS, connection checks and backup instructions. Flutter and GTK are not
-required on the server. Client updates do not automatically update a separate
-server; wait for active work to finish and back up SQLite before upgrading it.
+Server archives contain `codockd` and `release.json`. Choose an explicit release
+tag for a beta. The stable channel does not include prereleases. Client updates
+do not update a separate server. Back up the server before upgrading it.
 
 Linux x64 and Windows x64 support in-app updates from managed installations.
 Android packages are currently installed through ADB. The macOS beta supports
@@ -31,25 +30,55 @@ allow this specific Codock app through **System Settings → Privacy & Security
 
 ## Install Codock Server
 
-For a new Ubuntu 24.04+ / Debian 12+ server with systemd (x64 or ARM64):
+For Ubuntu 24.04+ or Debian 12+ with systemd on x64 or ARM64, use an existing
+non-root Linux account with SSH access. Replace `alice` with that login.
+
+### Installing 1.0.0-beta.2
+
+[Beta.2](https://github.com/co-dock/codock-download/releases/tag/v1.0.0-beta.2)
+and beta.1 include signed server archives but no installer. For beta.2, get
+`codock-server` from your Codock administrator or copy it from
+`deploy/server-installer/codock-server` in the trusted private source checkout
+at tag `v1.0.0-beta.2`. You need this manager for the instructions below.
+
+On the server, run these commands from the directory containing the manager.
+The first command checks the exact beta.2 manager. The manager downloads
+the server for your architecture and verifies its checksum and signature.
 
 ```sh
-curl -fsSL https://github.com/co-dock/codock-download/releases/download/server-installer-v0.1.0/install.sh | sudo bash
+(
+  set -eu
+  echo 'a35a7709c29b649953220d87006b2dfd46b1f965d29312ecdbf9b15015f000b7  codock-server' | sha256sum --check
+  sudo python3 ./codock-server install --version v1.0.0-beta.2 --admin-user alice
+  sudo codock-server check
+)
 ```
 
-The versioned bootstrap verifies the manager's signature. The manager verifies
-and installs the latest stable server, creates an unprivileged service account,
-sets up systemd and checks the authenticated API on `127.0.0.1:8765`.
-Reverse proxy, TLS, DNS and firewall configuration are separate.
+Connect to `ssh://alice@host` in Codock, replacing `host` with your server name.
 
-Use `sudo codock-server status`, `check`, `logs`, `backup`, `update` or `rollback`
-after installation. `sudo codock-server token` displays the connection token on
-an interactive console. Data and tokens are preserved; active work blocks an
-update. Rollback restores the binary, not database migrations. Existing manual
-installations are not taken over automatically.
+### Releases that include a signed installer
 
-See the [installer release and guide](https://github.com/co-dock/codock-download/releases/tag/server-installer-v0.1.0)
-for parameters, offline installation and verification details.
+Use this procedure only if the release includes `install.sh`, `codock-server`
+and their matching signatures. Download `install.sh`, `install.sh.sig` and
+`SHA256SUMS` from the same release into a new directory. Put an independently
+trusted copy of the Codock public key there as `release-public-key.pem`.
+
+```sh
+(
+  set -eu
+  sha256sum --check --ignore-missing SHA256SUMS
+  base64 --decode install.sh.sig > install.signature
+  openssl pkeyutl -verify -pubin -inkey release-public-key.pem -rawin -in install.sh -sigfile install.signature
+  sudo bash ./install.sh --admin-user alice
+  sudo codock-server check
+)
+```
+
+The installer verifies the matching manager and installs the signed server
+archive for that exact tag. For an existing installation, use
+`sudo codock-server update --version TAG` with the full release tag.
+An update requires idle services. Rollback restores the previous binary and
+does not undo database migrations.
 
 ## Verify a download
 
